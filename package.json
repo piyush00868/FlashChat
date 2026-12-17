@@ -13,7 +13,8 @@
     "start": "node dist/server/main.js",
     "test": "tsx --test tests/*.test.ts",
     "test:browser": "playwright test",
-    "bench": "tsx tests/bench.ts"
+    "test:production": "tsx --test tests/production.smoke.ts",
+    "bench": "node tests/bench.ts"
   },
   "dependencies": {
     "unicode-case-folding": "^2.1.0",
