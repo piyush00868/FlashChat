@@ -24,6 +24,7 @@ function report(label: string, values: number[]) {
 declare global {
   interface Window {
     navReady: number
+    directoryReady: number
     clip: string
     receivedAt: number[]
     frameIntervals: number[]
@@ -43,23 +44,34 @@ async function page() {
     const watch = new MutationObserver(() => {
       if (!document.documentElement?.dataset.ready) return
       watch.disconnect()
-      document.querySelector('#name')?.getBoundingClientRect()
+      document.querySelector('#search')?.getBoundingClientRect()
       window.navReady = performance.now()
     })
     watch.observe(document, { attributes: true, subtree: true, attributeFilter: ['data-ready'] })
+    const directory = new MutationObserver(() => {
+      if (!document.querySelector('#status.live')) return
+      directory.disconnect()
+      document.querySelector('#no-rooms')?.getBoundingClientRect()
+      window.directoryReady = performance.now()
+    })
+    directory.observe(document, { attributes: true, subtree: true, attributeFilter: ['class'] })
   })
   await p.goto(url)
   await p.waitForFunction(() => window.navReady > 0, undefined, { timeout: 5000 })
   await p.evaluate(() => document.fonts.ready)
+  await p.waitForSelector('#status.live')
   return p
 }
+const password = crypto.randomUUID()
 async function enter(p: Page, code: string, name: string, expected = 0) {
+  if (code) await p.waitForSelector('.room-row button:enabled')
   return p.evaluate(
-    async ({ code, name, expected }) => {
+    async ({ code, name, expected, password }) => {
       const el = (s: string) => document.querySelector<HTMLElement>(s)!
+      el(code ? '.room-row button' : '#create').click()
       document.querySelector<HTMLInputElement>('#name')!.value = name
-      document.querySelector<HTMLInputElement>('#code')!.value = code
-      if (!code) el('#create').click()
+      document.querySelector<HTMLInputElement>('#title')!.value = 'Benchmark'
+      document.querySelector<HTMLInputElement>('#password')!.value = password
       const start = performance.now()
       const done = new Promise<number>((resolve, reject) => {
         const m = new MutationObserver(() => {
@@ -80,14 +92,17 @@ async function enter(p: Page, code: string, name: string, expected = 0) {
         })
         m.observe(document.body, { subtree: true, attributes: true, childList: true })
       })
-      el(code ? '#join' : '#group').click()
+      el('#join').click()
       return done
     },
-    { code, name, expected },
+    { code, name, expected, password },
   )
 }
 const leave = (p: Page) =>
-  p.evaluate(() => document.querySelector<HTMLButtonElement>('#leave')!.click())
+  p.evaluate(() => {
+    document.querySelector<HTMLButtonElement>('#leave')!.click()
+    document.querySelector<HTMLButtonElement>('#confirm-leave')!.click()
+  })
 async function write(p: Page, i: number) {
   return p.evaluate((i) => {
     const draft = document.querySelector('textarea')!
@@ -107,6 +122,7 @@ try {
     node: process.version,
   })
   const load: number[] = [],
+    directory: number[] = [],
     bytes: number[] = [],
     create: number[] = [],
     rtt: number[] = []
@@ -120,10 +136,12 @@ try {
       ] as PerformanceResourceTiming[]
       return {
         load: window.navReady,
+        directory: window.directoryReady,
         size: resources.reduce((sum, r) => sum + r.encodedBodySize, 0),
       }
     })
     load.push(result.load)
+    directory.push(result.directory)
     bytes.push(result.size)
     const start = performance.now()
     await (await fetch(url + '/healthz')).text()
@@ -136,14 +154,15 @@ try {
     }
   }
   report('home ms', load)
+  report('live lobby ms', directory)
   report('encoded bytes', bytes)
   report('warm HTTP health round trip ms', rtt)
   report('create ms', create)
   const code = await host.evaluate(() => {
-    document.querySelector<HTMLButtonElement>('#empty [data-copy=code]')!.click()
+    document.querySelector<HTMLButtonElement>('#empty [data-copy=name]')!.click()
     return window.clip
   })
-  assert.ok(code?.length === 22)
+  assert.ok(code === 'Benchmark')
   const reader = await page()
   const empty: number[] = [],
     full: number[] = []
