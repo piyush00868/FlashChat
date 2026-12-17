@@ -6,7 +6,7 @@ export class Bucket {
   constructor(private readonly policy: readonly [number, number]) {
     this.tokens = policy[0]
   }
-  take() {
+  take(consume = true) {
     const now = performance.now()
     this.tokens = Math.min(
       this.policy[0],
@@ -14,7 +14,7 @@ export class Bucket {
     )
     this.updated = now
     if (this.tokens < 1) return false
-    this.tokens--
+    if (consume) this.tokens--
     return true
   }
 }
@@ -24,4 +24,5 @@ export class Quota {
   upgrade = new Bucket(limits.upgrade)
   create = new Bucket(limits.create)
   join = new Bucket(limits.join)
+  failedPasswords = new Bucket(limits.failedPasswords)
 }
