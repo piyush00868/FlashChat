@@ -65,70 +65,141 @@
         </g>
       </symbol>
     </svg>
-    <div id="theme-slot">
-      <button id="theme" type="button" class="icon" aria-label="Switch theme"></button>
-    </div>
     <main id="home">
-      <div class="entry">
-        <svg class="mark" aria-hidden="true"><use href="#mark" /></svg>
-        <h1>FlashChat</h1>
+      <div class="topbar">
+        <div class="wrap">
+          <div class="wordmark">
+            <svg aria-hidden="true" viewBox="0 0 40 40">
+              <path
+                fill="currentColor"
+                d="M2 14Q2 3 14 3H26Q38 3 38 15V22Q38 33 26 33H15L6 39L7 31Q2 28 2 21Z"
+              />
+              <path fill="var(--page)" d="M24 7L11 20H19L15 30L29 16H21Z" /></svg
+            >FlashChat
+          </div>
+          <div id="theme-slot">
+            <button id="theme" type="button" class="icon" aria-label="Switch theme"></button>
+          </div>
+        </div>
+      </div>
+      <div class="wrap lobby">
+        <div class="headline">
+          <h1>Available rooms</h1>
+          <span id="status" role="status">Connecting</span>
+        </div>
         <p class="tagline">Private rooms. Instant conversations.</p>
-        <form id="entry-form" autocomplete="off" novalidate>
-          <label for="name">Your name</label>
+        <div class="toolbar">
           <div class="field">
-            <i data-icon="UserRound"></i>
-            <input
-              id="name"
-              placeholder="Enter your name"
-              autocapitalize="words"
-              spellcheck="false"
+            <i data-icon="Search"></i
+            ><input
+              type="search"
+              id="search"
               autocomplete="off"
-              required
-              aria-describedby="entry-error"
+              spellcheck="false"
+              placeholder="Search rooms"
+              aria-label="Search rooms"
             />
           </div>
-          <label for="code">Room code</label>
-          <div class="field">
-            <i data-icon="Hash"></i>
-            <input
-              id="code"
-              placeholder="Paste code or invite link"
-              autocapitalize="none"
-              spellcheck="false"
-              autocorrect="off"
-              autocomplete="off"
-              aria-describedby="entry-error"
-            />
-            <button
-              type="button"
-              class="icon"
-              id="paste"
-              aria-label="Paste from clipboard"
-              title="Paste from clipboard"
-            >
-              <i data-icon="Clipboard"></i>
-            </button>
-          </div>
-          <p id="entry-error" role="alert"></p>
-          <button class="primary" id="join">Join room <i data-icon="ArrowRight"></i></button>
-          <div class="divider">or</div>
-          <button id="create" type="button" aria-expanded="false" aria-controls="choices">
+          <button class="primary" id="create" aria-haspopup="dialog">
             <i data-icon="Plus"></i>Create room
           </button>
-          <div id="choices" hidden>
-            <button type="button" id="pair">
-              <i data-icon="UsersRound"></i><span>One-to-one <small>2 people</small></span>
-            </button>
-            <button type="button" id="group">
-              <i data-icon="Group"></i><span>Group <small>Up to 10</small></span>
-            </button>
-          </div>
-        </form>
+        </div>
+        <p id="lobby-alert" role="status"></p>
+        <div id="room-list" aria-label="Available rooms" role="list"></div>
+        <div id="no-rooms" hidden>
+          <svg class="mark" aria-hidden="true"><use href="#mark" /></svg>
+          <h2>No rooms yet</h2>
+          <p>Create a room to start chatting.</p>
+          <button id="first-room" aria-haspopup="dialog">Create the first room</button>
+        </div>
         <p class="lifetime">
-          <i data-icon="ShieldCheck"></i>Messages disappear from FlashChat when everyone leaves.
+          <i data-icon="ShieldCheck"></i>Messages disappear when the creator leaves.
         </p>
       </div>
     </main>
+    <template id="room-template">
+      <div class="room-row" role="listitem">
+        <div class="room-image"><i data-icon="MessageCircle"></i></div>
+        <div class="room-meta">
+          <bdi></bdi><small><i data-icon="Lock"></i>Password required</small>
+        </div>
+        <span class="seats"><i data-icon="UsersRound"></i><span></span></span>
+        <button aria-haspopup="dialog">Join room<i data-icon="ArrowRight"></i></button>
+      </div>
+    </template>
+    <dialog id="access" aria-labelledby="access-title">
+      <div class="panel-head">
+        <h2 id="access-title">Create room</h2>
+        <button class="icon" id="dismiss" aria-label="Close"><i data-icon="X"></i></button>
+      </div>
+      <form id="entry-form" autocomplete="off" novalidate>
+        <label for="name">Your name</label>
+        <div class="field">
+          <i data-icon="UserRound"></i
+          ><input
+            id="name"
+            placeholder="Enter your name"
+            spellcheck="false"
+            required
+            autocomplete="off"
+          />
+        </div>
+        <div id="room-fields">
+          <label for="title">Room name</label>
+          <div class="field">
+            <i data-icon="Hash"></i
+            ><input
+              id="title"
+              placeholder="Choose a room name"
+              autocomplete="off"
+              spellcheck="false"
+            />
+          </div>
+          <small>Everyone can see the room name.</small>
+        </div>
+        <label for="password">Room password</label>
+        <div class="field">
+          <i data-icon="Lock"></i>
+          <input
+            id="password"
+            required
+            type="password"
+            placeholder="Enter the room password"
+            autocomplete="new-password"
+            spellcheck="false"
+          />
+          <button
+            id="show-password"
+            type="button"
+            class="icon"
+            aria-label="Show password"
+            aria-pressed="false"
+          >
+            <i data-icon="Eye"></i>
+          </button>
+        </div>
+        <div id="create-fields">
+          <small>Use 8–128 characters. Share the password privately.</small>
+          <div class="capacity-row">
+            <div>
+              <label for="capacity">Number of people</label><small>2–10, including you</small>
+            </div>
+            <div class="counter">
+              <button type="button" class="icon" id="less" aria-label="Decrease capacity">
+                <i data-icon="Minus"></i>
+              </button>
+              <input type="number" inputmode="numeric" min="2" max="10" value="10" id="capacity" />
+              <button type="button" class="icon" id="more-seats" aria-label="Increase capacity">
+                <i data-icon="Plus"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+        <p id="access-note"></p>
+        <p id="entry-error" role="alert"></p>
+        <button id="join" class="primary" type="submit">Create room</button>
+      </form>
+    </dialog>
     <main id="chat" hidden>
       <header>
         <div class="brand"><i data-icon="Zap"></i>FlashChat</div>
@@ -155,9 +226,9 @@
           <div id="empty">
             <svg class="mark" aria-hidden="true"><use href="#mark" /></svg>
             <h2>Waiting for someone to join</h2>
-            <p>Anyone admitted with the invite can read the last 100 messages.</p>
+            <p>Share the password privately. People who join can read the last 100 messages.</p>
             <div class="actions">
-              <button data-copy="code"><i data-icon="Copy"></i>Copy code</button>
+              <button data-copy="name"><i data-icon="Copy"></i>Copy name</button>
               <button class="primary" data-copy="link">
                 <i data-icon="Link"></i>Copy invite link
               </button>
@@ -169,7 +240,19 @@
       <div class="bottom column">
         <button id="latest" hidden><i data-icon="ArrowDown"></i><span></span></button>
         <div id="typing" role="status"></div>
+        <div id="emojis" role="group" aria-label="Choose an emoji" hidden></div>
         <form id="composer" autocomplete="off">
+          <button
+            id="emoji"
+            type="button"
+            class="icon"
+            aria-label="Choose an emoji"
+            aria-expanded="false"
+            aria-controls="emojis"
+            title="Choose an emoji"
+          >
+            <i data-icon="Smile"></i>
+          </button>
           <textarea
             id="draft"
             rows="1"
@@ -180,7 +263,7 @@
             autocorrect="off"
           ></textarea>
           <small id="remaining"></small>
-          <button type="submit" class="primary icon" aria-label="Send message" disabled>
+          <button type="submit" id="send" class="primary icon" aria-label="Send message" disabled>
             <i data-icon="ArrowUp"></i>
           </button>
         </form>
@@ -188,7 +271,7 @@
       </div>
       <div id="announce" class="sr" aria-live="polite" aria-atomic="true"></div>
     </main>
-    <dialog aria-labelledby="panel-title">
+    <dialog id="panel" aria-labelledby="panel-title">
       <div class="panel-head">
         <h2 id="panel-title"></h2>
         <button class="icon" id="close" aria-label="Close"><i data-icon="X"></i></button>
@@ -196,6 +279,13 @@
       <section id="options">
         <button id="mobile-invite"><i data-icon="UserPlus"></i>Invite</button>
         <button id="mobile-leave"><i data-icon="LogOut"></i>Leave room</button>
+      </section>
+      <section id="leave-check">
+        <p id="leave-warning"></p>
+        <div class="actions">
+          <button id="cancel-leave">Cancel</button
+          ><button id="confirm-leave" class="primary">Leave room</button>
+        </div>
       </section>
       <section id="participants">
         <ul></ul>
@@ -205,14 +295,17 @@
       <section id="unlock">
         <p>
           New arrivals can read up to 100 previous messages, including those sent before you locked
-          the room. Anyone with the invite can join an open seat.
+          the room. Anyone with the password can join an open seat.
         </p>
         <button class="primary" id="confirm">Unlock room</button>
       </section>
       <section id="share">
-        <p>Anyone admitted with the invite can read the last 100 messages. Share it privately.</p>
-        <div id="mask">•••• •••• ••••</div>
-        <button data-copy="code"><i data-icon="Copy"></i>Copy code</button>
+        <p>
+          Share the password privately. People who join can read the last 100 messages. Share it
+          privately.
+        </p>
+        <bdi id="room-label"></bdi>
+        <button data-copy="name"><i data-icon="Copy"></i>Copy name</button>
         <button data-copy="link" class="primary"><i data-icon="Link"></i>Copy invite link</button>
       </section>
       <section id="manual">
@@ -225,10 +318,10 @@
           sizes. Names aren’t verified.
         </p>
         <p>
-          Anyone admitted with the invite can read recent history. A lock stops new arrivals. It can’t
-          revoke a shared key or erase copies people made.
+          Anyone admitted with the password can read recent history. A lock stops new arrivals. It
+          can’t revoke a shared key or erase copies people made.
         </p>
-        <p>Messages disappear from FlashChat when everyone leaves. Refreshing can end a solo room.</p>
+        <p>Messages disappear when the creator leaves, refreshes or disconnects.</p>
       </section>
     </dialog>
     <div id="toast" role="status"></div>
