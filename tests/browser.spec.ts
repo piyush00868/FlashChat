@@ -1,6 +1,12 @@
 import { test, expect, chromium, firefox, type Browser, type Page } from '@playwright/test'
 import { randomId } from '../client/crypto.js'
 
+// Each test creates multiple independent profiles. Release all their seats
+// before the next test observes the public directory.
+test.afterEach(async ({ browser }) => {
+  await Promise.all(browser.contexts().map((context) => context.close()))
+})
+
 declare global {
   interface Window {
     testSocket: WebSocket
@@ -35,18 +41,22 @@ async function load(browser: Browser, width = 1440, baseURL?: string) {
   await p.waitForSelector('html[data-ready]')
   return p
 }
-async function create(p: Page, kind = 'group') {
-  await p.fill('#name', 'Host')
+const roomPassword = randomId()
+async function create(p: Page, capacity = 10, title = 'Coffee club') {
   await p.click('#create')
-  await p.click('#' + kind)
+  await p.fill('#name', 'Host')
+  await p.fill('#title', title)
+  await p.fill('#password', roomPassword)
+  await p.fill('#capacity', String(capacity))
+  await p.click('#join')
   await p.waitForSelector('#draft')
-  await p.click('#empty [data-copy=code]')
-  return p.evaluate(() => window.clip)
+  return title
 }
-async function join(p: Page, code: string, name = 'Guest') {
+async function join(p: Page, title: string, name = 'Guest') {
+  await p.getByRole('button', { name: 'Join room ' + title, exact: true }).click()
   await p.fill('#name', name)
-  await p.fill('#code', code)
-  await p.press('#code', 'Enter')
+  await p.fill('#password', roomPassword)
+  await p.press('#password', 'Enter')
   await p.waitForSelector('#draft')
 }
 async function send(p: Page, value: string) {
@@ -58,7 +68,7 @@ async function disconnect(p: Page) {
   await expect(p.locator('#draft')).toBeDisabled()
 }
 
-test('A04 A07 cross-engine pair, host succession and failed encryption', async ({
+test('A04 A07 cross-engine pair, creator exit and failed encryption', async ({
   browser,
   browserName,
   baseURL,
@@ -67,7 +77,7 @@ test('A04 A07 cross-engine pair, host succession and failed encryption', async (
   try {
     const a = await load(browser)
     const b = await load(other, 360, baseURL)
-    const code = await create(a, 'pair')
+    const code = await create(a, 2)
     await join(b, code)
     await expect(b.locator('#locked')).toBeVisible()
     const one = randomId(),
@@ -99,13 +109,15 @@ test('A04 A07 cross-engine pair, host succession and failed encryption', async (
     expect(sends).toBe(0)
     await expect(a.locator('article')).toHaveCount(2)
     await a.click('#leave')
-    await expect(b.locator('#count')).toHaveText('1/2')
-    await b.click('#people')
-    await b.click('#lock')
-    await expect(b.locator('#unlock')).toBeVisible()
-    await b.click('#confirm')
-    await join(a, code, 'Replacement')
-    await expect(a.locator('article')).toHaveCount(2)
+    await expect(a.locator('#cancel-leave')).toBeFocused()
+    await expect(a.locator('#leave-warning')).toContainText('everyone')
+    await a.click('#cancel-leave')
+    await expect(b.locator('#count')).toHaveText('2/2')
+    await a.click('#leave')
+    await a.click('#confirm-leave')
+    await expect(b.locator('#lobby-alert')).toContainText('creator left')
+    await expect(b.locator('article')).toHaveCount(0)
+    await expect(a.locator('#no-rooms')).toBeVisible()
   } finally {
     await other.close()
   }
@@ -127,18 +139,18 @@ test('A01 A07 A08 A09 invite parsing, encrypted delivery and storage boundaries'
     page.on('console', (m) => logs.push(m.text()))
   }
   await a.click('#create')
-  await expect(a.locator('#entry-error')).toContainText('name')
-  await a.fill('#name', 'Host')
-  await a.fill('#code', randomId())
   await a.click('#join')
-  await expect(a.locator('#entry-error')).toContainText('ended')
+  await expect(a.locator('#entry-error')).toContainText('name')
+  await a.click('#dismiss')
   const code = await create(a)
   await a.click('#empty [data-copy=link]')
   const link = await a.evaluate(() => window.clip)
   await b.goto(link)
   await expect(b.locator('#name')).toBeFocused()
   expect(b.url().includes('#')).toBe(false)
-  expect((await b.inputValue('#code')) === code).toBe(true)
+  expect(link.includes(roomPassword)).toBe(false)
+  await expect(b.locator('#access-title')).toContainText(code)
+  await b.fill('#password', roomPassword)
   await b.fill('#name', 'host')
   await b.press('#name', 'Enter')
   await expect(b.locator('#entry-error')).toContainText('taken')
@@ -155,7 +167,8 @@ test('A01 A07 A08 A09 invite parsing, encrypted delivery and storage boundaries'
   await send(c, randomId())
   await expect(a.locator('article')).toHaveCount(2)
   expect(
-    frames.length > 5 && !frames.concat(logs).some((f) => f.includes(sample) || f.includes(code)),
+    frames.length > 5 &&
+      !frames.concat(logs).some((f) => f.includes(sample) || f.includes(roomPassword)),
   ).toBe(true)
   await b.click('#theme')
   expect(
@@ -169,7 +182,7 @@ test('A01 A07 A08 A09 invite parsing, encrypted delivery and storage boundaries'
     ),
   ).toBe(true)
 })
-test('A04 A05 A06 open retry, lock refusal and expired solo retry', async ({ browser }) => {
+test('A04 A05 A06 open retry, lock refusal and expired links', async ({ browser }) => {
   const host = await load(browser),
     guest = await load(browser)
   const code = await create(host)
@@ -184,21 +197,21 @@ test('A04 A05 A06 open retry, lock refusal and expired solo retry', async ({ bro
   await host.click('#lock')
   await host.click('#close')
   await disconnect(guest)
-  await expect(guest.locator('#entry-error')).toHaveText('Room locked')
+  await expect(guest.locator('#lobby-alert')).toHaveText('Room locked')
   await host.click('#people')
   await host.click('#lock')
   await host.click('#confirm')
   await join(guest, code)
-  await host.click('#leave')
-  await guest.waitForSelector('#count:text("1/10")')
-  await disconnect(guest)
-  await expect(guest.locator('#entry-error')).toContainText('ended')
-  const second = await create(host, 'pair')
   await host.reload()
-  await guest.fill('#name', 'Test')
-  await guest.fill('#code', second)
-  await guest.click('#join')
-  await expect(guest.locator('#entry-error')).toContainText('ended')
+  await expect(guest.locator('#lobby-alert')).toContainText('ended')
+  await expect(guest.locator('#no-rooms')).toBeVisible()
+  await create(host, 2)
+  await host.click('#empty [data-copy=link]')
+  const link = await host.evaluate(() => window.clip)
+  await host.reload()
+  await expect(host.locator('#no-rooms')).toBeVisible()
+  await guest.goto(link)
+  await expect(guest.locator('#lobby-alert')).toContainText('ended')
 })
 test('A10 A11 keyboard-only, typing expiry, layouts, scroll preservation and IME', async ({
   browser,
@@ -211,15 +224,17 @@ test('A10 A11 keyboard-only, typing expiry, layouts, scroll preservation and IME
   await a.keyboard.press('Enter')
   await a.reload()
   await expect(a.locator('html')).toHaveAttribute('data-theme', 'light')
-  await a.focus('#name')
-  await a.keyboard.type('Host')
-  for (let i = 0; i < 4; i++) await a.keyboard.press('Tab')
+  await a.focus('#search')
+  await a.keyboard.press('Tab')
   await expect(a.locator('#create')).toBeFocused()
   await a.keyboard.press('Enter')
+  await a.keyboard.type('Host')
   await a.keyboard.press('Tab')
+  await a.keyboard.type('Test')
+  await a.keyboard.press('Tab')
+  await a.keyboard.type(roomPassword)
   await a.keyboard.press('Enter')
-  await a.click('#empty [data-copy=code]')
-  await join(b, await a.evaluate(() => window.clip))
+  await join(b, 'Test')
   await b.fill('#draft', randomId())
   await expect(a.locator('#typing')).toContainText('typing')
   await expect(a.locator('#typing')).toBeEmpty({ timeout: 5000 })
@@ -230,10 +245,11 @@ test('A10 A11 keyboard-only, typing expiry, layouts, scroll preservation and IME
   await b.press('#draft', 'Enter')
   await a.waitForSelector('article')
   await b.fill('#draft', '🪐'.repeat(2001))
-  await expect(b.locator('#composer button')).toBeDisabled()
+  await expect(b.locator('#send')).toBeDisabled()
   await send(a, 'w'.repeat(2000))
   await expect(b.locator('article')).toHaveCount(2)
   await b.setViewportSize({ width: 360, height: 392 })
+  await b.waitForFunction(() => document.querySelector('#chat')!.clientHeight === 392)
   await b.fill('#draft', 'draft')
   const pos = await b.evaluate(() => {
     const s = document.querySelector('#scroll')!
@@ -259,6 +275,11 @@ test('A10 A11 keyboard-only, typing expiry, layouts, scroll preservation and IME
   await expect(b.locator('#latest')).toBeHidden()
   await b.click('#more')
   await b.click('#mobile-leave')
+  await b.click('#cancel-leave')
+  await expect(b.locator('#draft')).toHaveValue('draft')
+  await b.click('#more')
+  await b.click('#mobile-leave')
+  await b.click('#confirm-leave')
   await expect(a.locator('#count')).toHaveText('1/10')
 })
 test('A08 A10 storage denial and manual copy', async ({ browser }) => {
@@ -279,8 +300,56 @@ test('A08 A10 storage denial and manual copy', async ({ browser }) => {
   await a.click('#theme')
   await expect(a.locator('html')).toHaveAttribute('data-theme', 'light')
   await create(a)
+  await a.click('#empty [data-copy=name]')
   await expect(a.locator('#manual input')).toBeFocused()
-  expect((await a.inputValue('#manual input')).length).toBe(22)
+  await expect(a.locator('#manual input')).toHaveValue('Coffee club')
   await a.click('#close')
   await expect(a.locator('#manual input')).toHaveValue('')
+})
+test('real-time lobby, search, capacity, wrong password, emoji insertion and creator warning', async ({
+  browser,
+}) => {
+  const host = await load(browser),
+    guest = await load(browser, 390),
+    observer = await load(browser)
+  await expect(observer.locator('#no-rooms')).toBeVisible()
+  await host.click('#first-room')
+  await host.fill('#name', 'Creator')
+  await host.fill('#title', 'Study Circle')
+  await host.fill('#password', 'short')
+  await host.click('#join')
+  await expect(host.locator('#entry-error')).toContainText('8–128')
+  await host.fill('#password', roomPassword)
+  await host.fill('#capacity', '3')
+  await host.click('#join')
+  await expect(observer.locator('.seats')).toHaveText('1/3')
+  await guest.fill('#search', 'other')
+  await expect(guest.locator('#no-rooms')).toContainText('No matching')
+  await guest.fill('#search', 'CIRcle')
+  await guest.click('.room-row button')
+  await guest.fill('#name', 'Guest')
+  await guest.fill('#password', randomId())
+  await guest.click('#join')
+  await expect(guest.locator('#entry-error')).toContainText('Incorrect')
+  await expect(guest.locator('article')).toHaveCount(0)
+  await expect(observer.locator('.seats')).toHaveText('1/3')
+  await guest.fill('#password', roomPassword)
+  await guest.click('#join')
+  await expect(observer.locator('.seats')).toHaveText('2/3')
+  await guest.bringToFront()
+  await guest.fill('#draft', 'ab')
+  await guest.locator('#draft').evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(1, 1))
+  await guest.click('#emoji')
+  await guest.locator('#emojis button').first().click()
+  expect((await guest.inputValue('#draft')) === 'a😀b').toBe(true)
+  await guest.click('#send')
+  await expect(host.locator('article')).toHaveCount(1)
+  expect((await host.textContent('article p')) === 'a😀b').toBe(true)
+  await host.click('#leave')
+  await host.keyboard.press('Escape')
+  await expect(host.locator('#draft')).toBeVisible()
+  await host.click('#leave')
+  await host.click('#confirm-leave')
+  await expect(guest.locator('#lobby-alert')).toContainText('creator left')
+  await expect(observer.locator('#no-rooms')).toBeVisible()
 })
