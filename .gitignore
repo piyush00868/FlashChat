@@ -12,3 +12,6 @@ test-results/
 # Local planning and test reports
 /prd.md
 /TEST-REPORT.md
+package-lock.json
+.gitattributes
+.node-version
