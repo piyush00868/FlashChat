@@ -491,7 +491,7 @@ small {
 #chat {
   position: fixed;
   inset: var(--offset, 0px) 0 auto;
-  height: var(--view, 100dvh);
+  height: min(100dvh, var(--view, 100dvh));
   display: flex;
   flex-direction: column;
 }
