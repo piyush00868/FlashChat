@@ -1,120 +1,26 @@
-import { lengthOf, limits, titles, validName, validText, type Kind } from '../shared/limits.js'
-import { errors, type Roster } from '../shared/protocol.js'
-import { keysFor, randomId, readCode } from './crypto.js'
+import { lengthOf, limits, validText } from '../shared/limits.js'
+import type { Roster } from '../shared/protocol.js'
 import { Channel, type View } from './channel.js'
 import { $, input, button, dialog, panel, setup, toast } from './ui.js'
 import * as log from './transcript.js'
+import { setupLobby, entered, returned } from './lobby.js'
+import { setupEmoji } from './emoji.js'
 
-declare global {
-  interface Window {
-    flashInvite?: string
-  }
-}
 setup()
-const name = input('#name'),
-  code = input('#code'),
-  entry = $<HTMLFormElement>('#entry-form')
 const home = $('#home'),
-  chat = $('#chat'),
-  issue = $('#entry-error')
+  chat = $('#chat')
 const draft = $<HTMLTextAreaElement>('#draft'),
   composer = $<HTMLFormElement>('#composer')
-const send = button('#composer button')
+const emoji = setupEmoji(draft)
+const send = button('#send')
 let channel: Channel | undefined,
   invite = '',
-  opening = false,
   online = false
 let me = '',
-  kind: Kind,
+  capacity = 0,
+  roomName = '',
   roster: Roster | undefined
 const myIds = new Set<string>()
-
-function entryError(text: string, field?: HTMLInputElement) {
-  issue.textContent = text
-  field?.setAttribute('aria-invalid', 'true')
-  field?.focus()
-}
-function clearError() {
-  issue.textContent = ''
-  name.removeAttribute('aria-invalid')
-  code.removeAttribute('aria-invalid')
-}
-function fillInvite(raw: string) {
-  clearError()
-  const parsed = readCode(raw, location.origin)
-  if (parsed) code.value = parsed
-  else entryError(errors.invalid, code)
-}
-if (window.flashInvite) {
-  fillInvite(window.flashInvite)
-  delete window.flashInvite
-  name.focus()
-}
-window.addEventListener('hashchange', () => {
-  const raw = location.hash.slice(1)
-  history.replaceState(null, '', '/')
-  if (home.hidden || !raw) return
-  fillInvite(raw)
-  name.focus()
-})
-entry.oninput = clearError
-button('#paste').onclick = async () => {
-  try {
-    fillInvite(await navigator.clipboard.readText())
-  } catch {
-    entryError('Paste your room code directly into this field.', code)
-  }
-}
-function choose(show: boolean) {
-  $('#choices').hidden = !show
-  button('#create').setAttribute('aria-expanded', String(show))
-}
-function checkName() {
-  clearError()
-  if (validName(name.value)) return true
-  entryError('Enter a name with 1–24 characters and no control characters.', name)
-  return false
-}
-button('#create').onclick = () => {
-  if (!checkName()) return
-  choose(!!$('#choices').hidden)
-  if (!$('#choices').hidden) button('#pair').focus()
-}
-entry.onkeydown = (e) => {
-  if (e.key === 'Escape') {
-    choose(false)
-    button('#create').focus()
-  }
-}
-entry.onsubmit = (e) => {
-  e.preventDefault()
-  void openRoom()
-}
-button('#pair').onclick = () => void openRoom('pair')
-button('#group').onclick = () => void openRoom('group')
-function busy(active: boolean) {
-  opening = active
-  for (const control of entry.querySelectorAll<HTMLInputElement | HTMLButtonElement>('input,button'))
-    control.disabled = active
-  entry.setAttribute('aria-busy', String(active))
-}
-async function openRoom(type?: Kind) {
-  if (opening || !checkName()) return
-  if (!crypto.subtle) return entryError('Encryption requires a secure browser connection.')
-  const secret = type ? randomId() : readCode(code.value, location.origin)
-  if (!secret) return entryError(errors.invalid, code)
-  busy(true)
-  try {
-    invite = secret
-    const keys = await keysFor(secret)
-    if (!opening) return
-    channel = new Channel(keys, name.value.trim(), view)
-    channel.start(type)
-  } catch {
-    exit('Could not start encryption. Check your browser and connection.')
-  }
-}
-
 function presence(state: Roster) {
   const previous = roster
   roster = state
@@ -123,10 +29,9 @@ function presence(state: Roster) {
       if (!state.members.some((p) => m.id === p.id)) log.notice(m.name + ' left')
     for (const m of state.members)
       if (!previous.members.some((p) => m.id === p.id)) log.notice(m.name + ' joined')
-    if (previous.host !== me && state.host === me) toast('You’re now the host')
     if (previous.locked !== state.locked) log.notice(state.locked ? 'Room locked' : 'Room unlocked')
   }
-  $('#count').textContent = state.members.length + '/' + limits.seats[kind]
+  $('#count').textContent = state.members.length + '/' + capacity
   button('#people').setAttribute(
     'aria-label',
     'Participants, ' + $('#count').textContent + (state.locked ? ', room locked' : ''),
@@ -150,12 +55,12 @@ function presence(state: Roster) {
       return row
     }),
   )
-  const pairFull = kind === 'pair' && state.members.length === 2
+  const pairFull = capacity === 2 && state.members.length === 2
   $('#rule').textContent = pairFull
-    ? 'One-to-one rooms lock automatically. If someone leaves, the host can unlock the room for a replacement.'
+    ? 'One-to-one rooms lock automatically. If the guest leaves, the creator can unlock the room for a replacement.'
     : state.locked
       ? 'Room locked. Nobody else can join.'
-      : 'Room open. Anyone with the invite can join an available seat and read recent history.'
+      : 'Room open. Anyone with the password can join an available seat and read recent history.'
   button('#lock').hidden = state.host !== me || pairFull
   button('#lock').textContent = state.locked ? 'Unlock room' : 'Lock room'
 }
@@ -165,43 +70,44 @@ function connection(active: boolean) {
   $('#security').hidden = !active
   button('#people').disabled = !active
   draft.disabled = !active
+  emoji(active)
   updateDraft()
 }
 function exit(reason: string) {
-  const joined = !chat.hidden
-  dialog.close()
   channel = undefined
-  invite = me = ''
-  myIds.clear()
-  roster = undefined
-  log.reset()
-  draft.value = ''
-  $('#typing').textContent = ''
-  $('#participants ul').replaceChildren()
-  $('#theme-slot').append(button('#theme'))
-  chat.hidden = true
-  home.hidden = false
-  online = false
-  busy(false)
-  if (joined) {
-    entry.reset()
-    choose(false)
+  if (!chat.hidden) {
+    dialog.close()
+    invite = me = roomName = ''
+    myIds.clear()
+    roster = undefined
+    log.reset()
+    draft.value = ''
+    emoji(false)
+    $('#typing').textContent = ''
+    $('#room-label').textContent = ''
+    $('#kind').textContent = ''
+    $('#kind').removeAttribute('title')
+    $('#participants ul').replaceChildren()
+    $('#theme-slot').append(button('#theme'))
+    chat.hidden = true
+    home.hidden = false
+    online = false
   }
-  clearError()
-  if (reason) entryError(reason, joined || reason === errors.taken ? name : code)
-  else name.focus()
+  returned(reason)
 }
 const view: View = {
   ready(session, history) {
     const first = chat.hidden
     me = session.self
-    kind = session.kind
+    capacity = session.capacity
+    invite = session.room
+    roomName = session.title
     myIds.add(me)
     roster = undefined
-    $('#kind').textContent = titles[kind]
-    entry.reset()
-    choose(false)
-    busy(false)
+    $('#kind').textContent = roomName
+    $('#kind').title = roomName
+    $('#room-label').textContent = roomName
+    if (first) entered()
     home.hidden = true
     chat.hidden = false
     $('#chat-theme').append(button('#theme'))
@@ -229,7 +135,18 @@ button('#people').onclick = () => panel('participants', 'Participants')
 button('#more').onclick = () => panel('options', 'Room options')
 for (const selector of ['#invite', '#mobile-invite'])
   button(selector).onclick = () => panel('share', 'Invite to room')
-for (const selector of ['#leave', '#mobile-leave']) button(selector).onclick = () => channel?.stop()
+for (const selector of ['#leave', '#mobile-leave'])
+  button(selector).onclick = () => {
+    const creator = roster?.host === me
+    panel('leave-check', creator ? 'End room for everyone?' : 'Leave room?')
+    $('#leave-warning').textContent = creator
+      ? 'You created this room. Leaving will disconnect everyone and delete the chat history immediately.'
+      : 'You’ll lose your draft. You can rejoin with the password if the room is still open and has a free seat.'
+    button('#confirm-leave').textContent = creator ? 'End room' : 'Leave room'
+    button('#cancel-leave').focus()
+  }
+button('#cancel-leave').onclick = () => dialog.close()
+button('#confirm-leave').onclick = () => channel?.stop()
 button('#lock').onclick = () => {
   if (roster?.locked) panel('unlock', 'Unlock room?')
   else channel?.lock(true)
@@ -242,16 +159,16 @@ for (const control of document.querySelectorAll<HTMLButtonElement>('[data-copy]'
   control.onclick = async () => {
     if (!invite) return
     const link = control.dataset.copy === 'link'
-    const value = link ? location.origin + '/#' + invite : invite
+    const value = link ? location.origin + '/#' + invite : roomName
     const session = channel
     try {
       await navigator.clipboard.writeText(value)
       if (channel !== session) return
       dialog.close()
-      toast(link ? 'Invite link copied' : 'Room code copied')
+      toast(link ? 'Invite link copied' : 'Room name copied')
     } catch {
       if (channel !== session) return
-      panel('manual', link ? 'Copy invite link' : 'Copy code')
+      panel('manual', link ? 'Copy invite link' : 'Copy room name')
       const field = input('#manual input')
       field.value = value
       field.select()
@@ -284,10 +201,11 @@ composer.onsubmit = (e) => {
   updateDraft()
   draft.focus()
 }
+setupLobby((keys, name, target) => {
+  channel = new Channel(keys, name, view)
+  channel.start(target)
+})
 window.addEventListener('pagehide', () => {
   channel?.stop()
-  opening = false
-  entry.reset()
-  busy(false)
 })
 document.documentElement.dataset.ready = 'true'
