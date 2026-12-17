@@ -1,5 +1,11 @@
 export const limits = {
-  seats: { pair: 2, group: 10 },
+  minSeats: 2,
+  maxSeats: 10,
+  title: 40,
+  passwordMin: 8,
+  passwordMax: 128,
+  passwordRounds: 600_000,
+  failedPasswords: [6, 0.2],
   name: 24,
   message: 2000,
   history: 100,
@@ -22,13 +28,17 @@ export const limits = {
   upgrade: [80, 5],
   events: [60, 20],
 } as const
-export type Kind = keyof typeof limits.seats
-export const titles = { pair: 'One-to-one', group: 'Group' }
 export const lengthOf = (value: string) => Array.from(value).length
-export const validName = (name: string) =>
+const validLabel = (name: string, max: number) =>
   Boolean(name.trim()) &&
   !/[\p{Cc}\p{Cs}\p{Bidi_Control}\p{Zl}\p{Zp}]/u.test(name) &&
   /[^\p{Default_Ignorable_Code_Point}\s]/u.test(name) &&
-  lengthOf(name.trim()) <= limits.name
+  lengthOf(name.trim()) <= max
+export const validName = (name: string) => validLabel(name, limits.name)
+export const validTitle = (name: string) => validLabel(name, limits.title)
+export const validPassword = (text: string) =>
+  !/[\p{Cs}\r\n]/u.test(text) &&
+  lengthOf(text.trim()) >= limits.passwordMin &&
+  lengthOf(text) <= limits.passwordMax
 export const validText = (value: string) =>
   !!value.trim() && !/\p{Cs}/u.test(value) && lengthOf(value) <= limits.message
