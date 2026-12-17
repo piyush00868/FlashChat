@@ -1,4 +1,4 @@
-import { test, expect, type Browser, type Page } from '@playwright/test'
+import { test, expect, chromium, firefox, type Browser, type Page } from '@playwright/test'
 import { randomId } from '../client/crypto.js'
 
 declare global {
@@ -7,8 +7,9 @@ declare global {
     clip: string
   }
 }
-async function load(browser: Browser, width = 1440) {
+async function load(browser: Browser, width = 1440, baseURL?: string) {
   const p = await browser.newPage({
+    ...(baseURL ? { baseURL } : {}),
     viewport: { width, height: 800 },
     colorScheme: 'dark',
     reducedMotion: 'reduce',
@@ -56,6 +57,59 @@ async function disconnect(p: Page) {
   await p.evaluate(() => window.testSocket.close())
   await expect(p.locator('#draft')).toBeDisabled()
 }
+
+test('A04 A07 cross-engine pair, host succession and failed encryption', async ({
+  browser,
+  browserName,
+  baseURL,
+}) => {
+  const other = await (browserName === 'chromium' ? firefox : chromium).launch()
+  try {
+    const a = await load(browser)
+    const b = await load(other, 360, baseURL)
+    const code = await create(a, 'pair')
+    await join(b, code)
+    await expect(b.locator('#locked')).toBeVisible()
+    const one = randomId(),
+      two = randomId()
+    await Promise.all([send(a, one), send(b, two)])
+    await expect(a.locator('article')).toHaveCount(2)
+    await expect(b.locator('article')).toHaveCount(2)
+    const rows = async (p: Page) => p.locator('article p').allTextContents()
+    const actual = await rows(a)
+    expect(
+      actual.includes(one) && actual.includes(two) && actual.join() === (await rows(b)).join(),
+    ).toBe(true)
+    let sends = 0
+    await b.evaluate(() => {
+      const original = window.testSocket.send.bind(window.testSocket)
+      window.testSocket.send = (data) => {
+        if (typeof data === 'string' && JSON.parse(data).t === 'send') window.clip = 'unexpected'
+        original(data)
+      }
+      Object.defineProperty(crypto.subtle, 'encrypt', {
+        value: async () => {
+          throw Error()
+        },
+      })
+    })
+    await send(b, randomId())
+    await expect(b.locator('article.invalid time')).toHaveText('Encryption failed')
+    sends = await b.evaluate(() => Number(window.clip === 'unexpected'))
+    expect(sends).toBe(0)
+    await expect(a.locator('article')).toHaveCount(2)
+    await a.click('#leave')
+    await expect(b.locator('#count')).toHaveText('1/2')
+    await b.click('#people')
+    await b.click('#lock')
+    await expect(b.locator('#unlock')).toBeVisible()
+    await b.click('#confirm')
+    await join(a, code, 'Replacement')
+    await expect(a.locator('article')).toHaveCount(2)
+  } finally {
+    await other.close()
+  }
+})
 
 test('A01 A07 A08 A09 invite parsing, encrypted delivery and storage boundaries', async ({
   browser,
