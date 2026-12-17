@@ -84,7 +84,7 @@ npm run test:production
 npm run bench
 ```
 
-Run `npm start` after building to serve the compiled app. It binds to `0.0.0.0`. Keep local tests on a trusted network. See the [test report](TEST-REPORT.md) for coverage and recorded results.
+The [test suite](tests/) covers encryption, room behavior, browser interactions and server shutdown. Run `npm start` after building to serve the compiled app. It binds to `0.0.0.0`. Keep local tests on a trusted network.
 
 ### Render configuration
 
