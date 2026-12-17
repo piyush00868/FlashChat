@@ -6,9 +6,12 @@ import {
   UserRound,
   UserPlus,
   UsersRound,
-  ContactRound,
+  Smile,
+  Search,
+  Minus,
+  Eye,
+  MessageCircle,
   Hash,
-  Clipboard,
   Plus,
   Moon,
   Sun,
@@ -28,9 +31,13 @@ const icons = {
   UserRound,
   UserPlus,
   UsersRound,
-  Group: ContactRound,
+  Smile,
+  Search,
+  Minus,
+  Eye,
+  MessageCircle,
   Hash,
-  Clipboard,
+
   Plus,
   ShieldCheck,
   Zap,
@@ -47,12 +54,16 @@ export const button = (selector: string) => $<HTMLButtonElement>(selector)
 export const input = (selector: string) => $<HTMLInputElement>(selector)
 
 export function setup() {
-  document.querySelectorAll<HTMLElement>('[data-icon]').forEach((el) => {
+  const template = $<HTMLTemplateElement>('#room-template')
+  for (const el of [
+    ...document.querySelectorAll<HTMLElement>('[data-icon]'),
+    ...template.content.querySelectorAll<HTMLElement>('[data-icon]'),
+  ]) {
     const icon = createElement(icons[el.dataset.icon as keyof typeof icons])
     if (el.id) icon.id = el.id
     icon.setAttribute('aria-hidden', 'true')
     el.replaceWith(icon)
-  })
+  }
   const theme = button('#theme')
   const root = document.documentElement
   function render() {
@@ -83,7 +94,7 @@ export function setup() {
   viewport?.addEventListener('scroll', resize)
 }
 
-export const dialog = $<HTMLDialogElement>('dialog')
+export const dialog = $<HTMLDialogElement>('#panel')
 export function panel(id: string, title: string) {
   $('#panel-title').textContent = title
   dialog.querySelectorAll('section').forEach((s) => (s.hidden = s.id !== id))
