@@ -12,9 +12,7 @@ const utf8 = new TextEncoder()
 export const randomId = () => encode(crypto.getRandomValues(new Uint8Array(16)))
 export function readCode(text: string, origin: string) {
   const trimmed = text.trim()
-  if (id(trimmed as unknown)) return trimmed
-  if (!trimmed.startsWith(origin + '/#')) return null
-  const fragment = trimmed.slice(origin.length + 2)
+  const fragment = trimmed.startsWith(origin + '/#') ? trimmed.slice(origin.length + 2) : trimmed
   return id(fragment) ? fragment : null
 }
 
@@ -44,6 +42,8 @@ export async function keysFor(code: string) {
     )
   function params(sender: string, name: string, message: string, counter: number) {
     const iv = new Uint8Array(12)
+    // Bind a client-random prefix as well, even if a relay repeats a sender ID.
+    iv.set(decode(message).subarray(0, 8))
     new DataView(iv.buffer).setUint32(8, counter)
     return {
       name: 'AES-GCM',
