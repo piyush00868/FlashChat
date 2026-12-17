@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <script id="boot">
+      ;(() => {
+        if (location.hash) {
+          window.flashInvite = location.hash.slice(1)
+          history.replaceState(null, '', '/')
+        }
+        let mode
+        try {
+          mode = localStorage.getItem('theme')
+        } catch {}
+        const root = document.documentElement
+        if (mode === 'dark' || mode === 'light') root.dataset.theme = mode
+        else
+          root.dataset.theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+      })()
+    </script>
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <title>FlashChat</title>
+    <link rel="icon" href="/bolt.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/main.ts"></script>
+  </head>
+  <body>
+    <svg class="definitions" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="mark" viewBox="0 0 166 100">
+        <g fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round">
+          <g stroke-width="3.2" transform="rotate(9 105 60)">
+            <path
+              fill="var(--page)"
+              d="M89 37H114Q132 37 132 54V62Q132 70 126 75L129 86L115 80H91Q72 80 72 63V53Q72 37 89 37Z"
+            />
+            <g stroke="none" fill="currentColor">
+              <circle cx="105" cy="58" r="2.5" />
+              <circle cx="113" cy="58" r="2.5" />
+              <circle cx="121" cy="58" r="2.5" />
+            </g>
+          </g>
+          <g transform="rotate(-9 67 46)">
+            <path
+              stroke="var(--page)"
+              stroke-width="5"
+              fill="currentColor"
+              d="M55 15H79Q101 15 101 37V49Q101 71 79 71H58L38 81L42 67Q32 62 32 49V37Q32 15 55 15Z"
+            />
+            <path
+              stroke="var(--page)"
+              stroke-width="2.6"
+              fill="var(--page)"
+              d="M75 25L53 45H65L58 61L81 40H68Z"
+            />
+          </g>
+          <path
+            stroke-width="3.3"
+            d="M23 32L14 27M30 22L25 14M20 44H12M128 25L136 17M119 21L120 13M136 34L145 32"
+          />
+          <path stroke-width="2.3" d="M21 65V75M16 70H26M149 54V62M145 58H153" />
+        </g>
+      </symbol>
+    </svg>
+    <div id="theme-slot">
+      <button id="theme" type="button" class="icon" aria-label="Switch theme"></button>
+    </div>
+    <main id="home">
+      <div class="entry">
+        <svg class="mark" aria-hidden="true"><use href="#mark" /></svg>
+        <h1>FlashChat</h1>
+        <p class="tagline">Private rooms. Instant conversations.</p>
+        <form id="entry-form" autocomplete="off" novalidate>
+          <label for="name">Your name</label>
+          <div class="field">
+            <i data-icon="UserRound"></i>
+            <input
+              id="name"
+              placeholder="Enter your name"
+              autocapitalize="words"
+              spellcheck="false"
+              autocomplete="off"
+              required
+              aria-describedby="entry-error"
+            />
+          </div>
+          <label for="code">Room code</label>
+          <div class="field">
+            <i data-icon="Hash"></i>
+            <input
+              id="code"
+              placeholder="Paste code or invite link"
+              autocapitalize="none"
+              spellcheck="false"
+              autocorrect="off"
+              autocomplete="off"
+              aria-describedby="entry-error"
+            />
+            <button
+              type="button"
+              class="icon"
+              id="paste"
+              aria-label="Paste from clipboard"
+              title="Paste from clipboard"
+            >
+              <i data-icon="Clipboard"></i>
+            </button>
+          </div>
+          <p id="entry-error" role="alert"></p>
+          <button class="primary" id="join">Join room <i data-icon="ArrowRight"></i></button>
+          <div class="divider">or</div>
+          <button id="create" type="button" aria-expanded="false" aria-controls="choices">
+            <i data-icon="Plus"></i>Create room
+          </button>
+          <div id="choices" hidden>
+            <button type="button" id="pair">
+              <i data-icon="UsersRound"></i><span>One-to-one <small>2 people</small></span>
+            </button>
+            <button type="button" id="group">
+              <i data-icon="Group"></i><span>Group <small>Up to 10</small></span>
+            </button>
+          </div>
+        </form>
+        <p class="lifetime">
+          <i data-icon="ShieldCheck"></i>Messages disappear from FlashChat when everyone leaves.
+        </p>
+      </div>
+    </main>
+    <main id="chat" hidden>
+      <header>
+        <div class="brand"><i data-icon="Zap"></i>FlashChat</div>
+        <h2 id="kind"></h2>
+        <button id="people" aria-label="Participants" aria-haspopup="dialog">
+          <i data-icon="UsersRound"></i><span id="count"></span><i id="locked" data-icon="Lock"></i>
+        </button>
+        <div class="space"></div>
+        <button id="security" class="plain" aria-haspopup="dialog" aria-label="End-to-end encrypted">
+          <i data-icon="ShieldCheck"></i><span>End-to-end encrypted</span>
+        </button>
+        <button id="invite" class="plain" aria-haspopup="dialog" aria-label="Invite">
+          <i data-icon="UserPlus"></i><span>Invite</span>
+        </button>
+        <div id="chat-theme"></div>
+        <button id="leave"><i data-icon="LogOut"></i><span>Leave</span></button>
+        <button id="more" aria-label="Room options" aria-haspopup="dialog" class="icon">
+          <i data-icon="Ellipsis"></i>
+        </button>
+      </header>
+      <p id="connection" role="status" hidden>Disconnected · Reconnecting…</p>
+      <section id="scroll" tabindex="0" aria-label="Messages">
+        <div class="column">
+          <div id="empty">
+            <svg class="mark" aria-hidden="true"><use href="#mark" /></svg>
+            <h2>Waiting for someone to join</h2>
+            <p>Anyone admitted with the invite can read the last 100 messages.</p>
+            <div class="actions">
+              <button data-copy="code"><i data-icon="Copy"></i>Copy code</button>
+              <button class="primary" data-copy="link">
+                <i data-icon="Link"></i>Copy invite link
+              </button>
+            </div>
+          </div>
+          <div id="lines"></div>
+        </div>
+      </section>
+      <div class="bottom column">
+        <button id="latest" hidden><i data-icon="ArrowDown"></i><span></span></button>
+        <div id="typing" role="status"></div>
+        <form id="composer" autocomplete="off">
+          <textarea
+            id="draft"
+            rows="1"
+            placeholder="Type a message…"
+            aria-label="Message"
+            spellcheck="false"
+            autocomplete="off"
+            autocorrect="off"
+          ></textarea>
+          <small id="remaining"></small>
+          <button type="submit" class="primary icon" aria-label="Send message" disabled>
+            <i data-icon="ArrowUp"></i>
+          </button>
+        </form>
+        <div class="hint">Enter to send <span>·</span> Shift + Enter for a new line</div>
+      </div>
+      <div id="announce" class="sr" aria-live="polite" aria-atomic="true"></div>
+    </main>
+    <dialog aria-labelledby="panel-title">
+      <div class="panel-head">
+        <h2 id="panel-title"></h2>
+        <button class="icon" id="close" aria-label="Close"><i data-icon="X"></i></button>
+      </div>
+      <section id="options">
+        <button id="mobile-invite"><i data-icon="UserPlus"></i>Invite</button>
+        <button id="mobile-leave"><i data-icon="LogOut"></i>Leave room</button>
+      </section>
+      <section id="participants">
+        <ul></ul>
+        <p id="rule"></p>
+        <button id="lock"></button>
+      </section>
+      <section id="unlock">
+        <p>
+          New arrivals can read up to 100 previous messages, including those sent before you locked
+          the room. Anyone with the invite can join an open seat.
+        </p>
+        <button class="primary" id="confirm">Unlock room</button>
+      </section>
+      <section id="share">
+        <p>Anyone admitted with the invite can read the last 100 messages. Share it privately.</p>
+        <div id="mask">•••• •••• ••••</div>
+        <button data-copy="code"><i data-icon="Copy"></i>Copy code</button>
+        <button data-copy="link" class="primary"><i data-icon="Link"></i>Copy invite link</button>
+      </section>
+      <section id="manual">
+        <p>Clipboard unavailable. Select and copy this value manually.</p>
+        <input readonly aria-label="Invite to copy" />
+      </section>
+      <section id="privacy">
+        <p>
+          Messages are encrypted on your device. The server can see names, activity, times and message
+          sizes. Names aren’t verified.
+        </p>
+        <p>
+          Anyone admitted with the invite can read recent history. A lock stops new arrivals. It can’t
+          revoke a shared key or erase copies people made.
+        </p>
+        <p>Messages disappear from FlashChat when everyone leaves. Refreshing can end a solo room.</p>
+      </section>
+    </dialog>
+    <div id="toast" role="status"></div>
+    <noscript>Enable JavaScript to use FlashChat.</noscript>
+  </body>
+</html>
