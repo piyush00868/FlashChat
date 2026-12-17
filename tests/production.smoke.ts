@@ -70,13 +70,25 @@ test(
       once(new WebSocket(wsURL, { origin: 'http://localhost:' + port, headers }), 'open'),
       /403/,
     )
-    const { room, proof } = await keysFor(randomId())
+    const { salt, proof } = await keysFor(randomId(), randomId())
     const ws = new WebSocket(wsURL, { origin, headers })
     await once(ws, 'open')
     const events: string[] = []
     ws.on('message', (raw) => events.push(fromServer(raw.toString())!.t))
-    ws.send(JSON.stringify({ v: 1, t: 'create', kind: 'pair', name: 'Owner', room, proof }))
-    await once(ws, 'message')
+    ws.send(
+      JSON.stringify({
+        v: 2,
+        t: 'create',
+        capacity: 2,
+        title: 'Production',
+        name: 'Owner',
+        salt,
+        proof,
+      }),
+    )
+    const welcome = fromServer(String((await once(ws, 'message'))[0]))
+    assert.ok(welcome?.t === 'welcome')
+    const room = welcome.room
     const closed = once(ws, 'close')
     await stop(child)
     assert.equal((await closed)[0], 1001)
@@ -84,7 +96,7 @@ test(
     child = await start()
     const retry = new WebSocket(wsURL, { origin, headers })
     await once(retry, 'open')
-    retry.send(JSON.stringify({ v: 1, t: 'join', name: 'Guest', room, proof }))
+    retry.send(JSON.stringify({ v: 2, t: 'join', name: 'Guest', room, proof }))
     const e = fromServer(String((await once(retry, 'message'))[0]))
     assert.ok(e?.t === 'error' && e.reason === 'invalid')
     await stop(child)
