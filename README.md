@@ -1,12 +1,12 @@
 # FlashChat
 
-FlashChat is a two-screen web app for temporary, end-to-end encrypted text rooms. Start a one-to-one room for two tabs or a group for up to ten. Send an invite privately. Admitted members can read the most recent 100 messages. The last detected exit removes the room immediately.
+FlashChat is a real-time directory of temporary, password-protected chat rooms. Anyone on the homepage can search room names and see seat counts and lock status. Each room holds 2–10 tabs including its creator. Messages are encrypted in the browser. Admitted members can read up to 100 recent messages. When the creator leaves or disconnects, the room ends for everyone.
 
 The browser uses TypeScript, native CSS, Web Crypto and WebSockets. One Node process serves the Vite build, upgrades `/ws` and keeps rooms in RAM. There is no database or account system.
 
 - [Security design and pre-launch review](SECURITY.md)
 - [Acceptance results and measurements](TEST-REPORT.md)
-- [Product requirements](prd.md)
+- [Original product requirements](prd.md) — the public directory, passwords, configurable seats and creator-controlled lifetime supersede the original invite-only flow.
 
 ## Run locally
 
@@ -47,14 +47,14 @@ The server reads the process environment. [The example](.env.example) lists the 
 
 ## Try two browsers
 
-1. Open the same site in independent browser profiles. In the first, enter a name, select **Create room**, then **Group**. Copy the invite link. The code is a secret.
-2. Paste it into the other address bar. The fragment should disappear, with focus on the name field. Choose a different name and press Enter. Confirm both windows show 2/10.
-3. Exchange text both ways. Enter sends and Shift+Enter starts a new line. A timestamp replacing “Sending…” means the relay accepted the message. It gives no read receipt.
-4. Open a third tab with the same invite and check history. Use the people count to inspect names and lock admission. On phones, open the three-dot menu for invite and leave actions.
-5. Leave the host tab. The longest-connected remaining member inherits the lock and host controls. Leave all tabs and try the old code. It should fail.
-6. Repeat in a one-to-one room. The second arrival locks the room. After a departure, the remaining host must confirm unlocking before a replacement can see prior messages.
+1. Open the same site in two independent browser profiles. In the first, click **Create room**, enter your name, pick a public room name, choose a unique 8–128 character password and set the number of people to 4. Choose a strong passphrase and share it privately.
+2. Watch the room appear in the second browser without reloading. Search for part of the name and click **Join room**. Try a wrong password, then enter the correct password with a different display name. Both tabs should show 2/4.
+3. Exchange text and use the smiley beside the composer to insert an emoji at the cursor. Enter sends and Shift+Enter adds a line. A timestamp replacing “Sending…” confirms relay acceptance. It gives no read receipt.
+4. Use **Invite** to copy a room name or a direct link. The link identifies the room. A third tab must still supply the password to see recent history. Use the seat count to inspect participants or lock admission. A two-seat room locks when full. After a guest leaves, its creator must confirm unlocking to admit a replacement.
+5. Click **Leave** in the guest tab, then cancel and confirm the draft remains. Confirming guest departure frees the seat. On small screens, find **Leave room** in the three-dot menu.
+6. In the creator tab click **Leave** and confirm **End room**. All guests should return to the homepage, and the listing should disappear. The old link should fail even if someone reuses the room name.
 
-A refresh drops the session. A solo refresh may destroy the room. After an interruption, sending pauses while the browser tries to join the existing room again. It never creates a replacement or automatically resends an uncertain message.
+A creator refresh, closed tab or detected connection loss also ends the room. The confirmation protects the in-app Leave action. Guest connections retry briefly after interruptions, subject to admission checks. FlashChat never creates a replacement or automatically resends an uncertain message.
 
 ## Deploy on Render
 
@@ -78,7 +78,7 @@ A [Free web service](https://render.com/docs/free) can spin down after 15 minute
 ### Owner’s hosted smoke test
 
 - Request `https://<your-host>/healthz` and expect 200 with `ok`. Confirm HTTPS and a same-host `wss://<your-host>/ws` upgrade with status 101 in two browsers. Verify the proxy passes the correct scheme and Host.
-- Follow the two-browser walkthrough above using synthetic text. Test a late arrival and the expired code. Check each custom origin separately.
+- Follow the two-browser walkthrough above using synthetic text. Test a late arrival and the expired room link. Check each custom origin separately.
 - Check first-load and reconnect latency in the target region. Verify shutdown and replacement with a disposable test room before inviting users. Avoid saving frames, chat screenshots or invites in reports.
 
 See Render's [Web Service guide](https://render.com/docs/web-services), [Blueprint reference](https://render.com/docs/blueprint-spec), [environment variables](https://render.com/docs/environment-variables) and [deployment guide](https://render.com/docs/deploys).
@@ -90,7 +90,8 @@ See Render's [Web Service guide](https://render.com/docs/web-services), [Bluepri
 | `shared/limits.ts` | Capacity, text, retry, heartbeat and abuse-control defaults |
 | `shared/protocol.ts` | Versioned event types inferred from runtime guards |
 | `client/crypto.ts`, `client/channel.ts` | Key derivation, authenticated messages and ordered socket state |
-| `client/main.ts`, `ui.ts`, `transcript.ts` | Entry, room controls, themes and incremental text rendering |
+| `client/lobby.ts`, `client/emoji.ts` | Live room search, create/join dialogs and the emoji picker |
+| `client/main.ts`, `ui.ts`, `transcript.ts` | Room controls, themes and incremental text rendering |
 | `server/http.ts`, `static.ts` | Upgrade policy, health, shutdown, headers and static assets |
 | `server/rooms.ts`, `limits.ts` | Atomic membership, history, delivery, typing and token buckets |
 | `tests/` | Protocol, lifecycle, browser, production and performance checks |
