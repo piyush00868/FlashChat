@@ -4,7 +4,7 @@ FlashChat lets small groups exchange encrypted text messages in temporary, passw
 
 ## Demo
 
-[Try FlashChat on Render](https://flashchat-8724.onrender.com/)
+[Try FlashChat](https://flashchat-8724.onrender.com/)
 
 Open the demo in two tabs to try both sides of a conversation. **Room names are public.** Use a sample name and test messages.
 
