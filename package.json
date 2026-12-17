@@ -1,0 +1,33 @@
+{
+  "name": "flashchat",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "26.15.0"
+  },
+  "scripts": {
+    "dev": "tsx watch server/dev.ts",
+    "typecheck": "tsc --noEmit",
+    "build": "npm run typecheck && vite build && tsc -p tsconfig.server.json",
+    "start": "node dist/server/main.js",
+    "test": "tsx --test tests/*.test.ts",
+    "test:browser": "playwright test",
+    "bench": "tsx tests/bench.ts"
+  },
+  "dependencies": {
+    "unicode-case-folding": "^2.1.0",
+    "ws": "^8.23.3"
+  },
+  "devDependencies": {
+    "@fontsource-variable/geist": "^5.3.1",
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^26.6.12",
+    "@types/ws": "^8.18.2",
+    "lucide": "^1.94.0",
+    "prettier": "^3.10.3",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4"
+  }
+}
