@@ -25,7 +25,10 @@ scroll.onscroll = () => {
 function append(el: HTMLElement, notify = false) {
   const follow = atEnd()
   $('#empty').hidden = true
-  lines.append(el)
+  // A peer's accepted packet can reach us before our pending sends are sequenced.
+  const firstPending = notify ? pending.values().next().value : undefined
+  if (firstPending?.isConnected) firstPending.before(el)
+  else lines.append(el)
   if (follow) jump()
   else if (notify) {
     unseen++
