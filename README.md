@@ -43,6 +43,49 @@ flowchart TD
 
 The [browser](client/crypto.ts) uses PBKDF2 and HKDF to derive a proof for joining and separate AES-256-GCM keys for messages. The server checks the proof and relays encrypted text. The password and message keys stay in the browser. Both sides validate events against the [shared protocol](shared/protocol.ts).
 
+### Project structure
+
+To trace a message, start with the send form in [`client/main.ts`](client/main.ts). [`client/channel.ts`](client/channel.ts) encrypts and sends the text. [`server/rooms.ts`](server/rooms.ts) assigns a sequence number and forwards the encrypted message to everyone in the room. Each browser decrypts it and displays it through [`client/transcript.ts`](client/transcript.ts).
+
+```text
+FlashChat/
+├── client/                 Browser app
+│   ├── index.html          Page layout and dialogs
+│   ├── main.ts             Browser entry point and chat controls
+│   ├── lobby.ts            Room search, creation and joining
+│   ├── channel.ts          WebSocket connection and message delivery
+│   ├── crypto.ts           Key derivation, encryption and decryption
+│   ├── transcript.ts       Chat history and message status
+│   ├── emoji.ts            Emoji picker
+│   ├── ui.ts               Themes, dialogs and notifications
+│   ├── style.css           Responsive layout and colors
+│   └── public/             Site icon and third-party notices
+├── server/                 Node.js service
+│   ├── dev.ts              Development server with Vite
+│   ├── main.ts             Production entry point and shutdown
+│   ├── http.ts             Health checks and WebSocket upgrades
+│   ├── rooms.ts            Membership, room locks and message history
+│   ├── limits.ts           Connection quotas and rate limiting
+│   └── static.ts           Static files, compression and caching
+├── shared/                 Code used by the browser and server
+│   ├── protocol.ts         WebSocket event types and validation
+│   └── limits.ts           Input rules, room capacity and timeouts
+├── tests/                  Automated tests and benchmarks
+│   ├── browser.spec.ts     End-to-end browser tests
+│   ├── crypto.test.ts      Encryption and decryption tests
+│   ├── relay.test.ts       WebSocket and room lifecycle tests
+│   ├── production.smoke.ts Startup and shutdown of the compiled server
+│   └── bench.ts            Local performance benchmark
+├── .env.example            Environment variable examples
+├── package.json            Dependencies and npm scripts
+├── playwright.config.ts    Browser test configuration
+├── tsconfig.json           TypeScript settings for the project
+├── tsconfig.server.json    Server build settings
+├── vite.config.ts          Frontend build settings
+├── render.yaml             Render service configuration
+└── SECURITY.md             Encryption limits and deployment checklist
+```
+
 ## Setup
 
 ### Run locally
