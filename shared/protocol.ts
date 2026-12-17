@@ -1,4 +1,4 @@
-import { limits, validName } from './limits.js'
+import { limits, validName, validTitle } from './limits.js'
 
 // Strict guards double as the wire types. No unrecognized properties on either side.
 type Guard<T> = (x: unknown) => x is T
@@ -17,7 +17,7 @@ function shape<S extends Record<string, Guard<unknown>>>(
 function oneOf<const T extends readonly (string | number)[]>(...choices: T): Guard<T[number]> {
   return (x): x is T[number] => choices.some((c) => c === x)
 }
-const version = oneOf(1)
+const version = oneOf(2)
 const flag: Guard<boolean> = (x): x is boolean => typeof x === 'boolean'
 const num: Guard<number> = (x): x is number =>
   typeof x === 'number' && Number.isSafeInteger(x) && x >= 0
@@ -34,18 +34,28 @@ const body: Guard<string> = (x): x is string =>
   x.length % 4 !== 1 &&
   /^[\w-]+$/.test(x)
 const counter: Guard<number> = (x): x is number => num(x) && x > 0 && x <= 0xffffffff
-const kind = oneOf('pair', 'group')
+const title: Guard<string> = (x): x is string =>
+  typeof x === 'string' && validTitle(x) && x === x.trim()
+const capacity: Guard<number> = (x): x is number =>
+  num(x) && x >= limits.minSeats && x <= limits.maxSeats
+const size: Guard<number> = (x): x is number => num(x) && x > 0 && x <= limits.maxSeats
+const details = { title, capacity }
+const listing = shape({ room: id, salt: id, ...details, size, locked: flag })
+export type Listing = Value<typeof listing>
+export type RoomSpec = Pick<Listing, 'title' | 'capacity'>
 const peer = shape({ id, name, typing: flag })
 export type Peer = Value<typeof peer>
 const members: Guard<Peer[]> = (x): x is Peer[] =>
-  Array.isArray(x) && x.length > 0 && x.length <= limits.seats.group && x.every(peer)
+  Array.isArray(x) && x.length > 0 && x.length <= limits.maxSeats && x.every(peer)
 const roster = { members, host: id, locked: flag }
-const admission = { room: digest, proof: digest, name }
+const admission = { proof: digest, name }
 const envelope = { id, counter, body }
 const packet = shape({ ...envelope, sender: id, name, time: num, seq: num })
 export type Packet = Value<typeof packet>
 export const errors = {
-  invalid: 'That room has ended or the code is invalid',
+  invalid: 'This room has ended or is no longer available.',
+  password: 'Incorrect room password. Try again.',
+  duplicate: 'That room name is in use. Choose another.',
   full: 'Room full',
   locked: 'Room locked',
   taken: 'That name is taken',
@@ -58,18 +68,23 @@ export const errors = {
 const reason: Guard<keyof typeof errors> = (x): x is keyof typeof errors =>
   typeof x === 'string' && Object.hasOwn(errors, x)
 const client = [
-  shape({ v: version, t: oneOf('create'), ...admission, kind }),
-  shape({ v: version, t: oneOf('join'), ...admission }),
+  shape({ v: version, t: oneOf('watch') }),
+  shape({ v: version, t: oneOf('create'), ...admission, salt: id, ...details }),
+  shape({ v: version, t: oneOf('join'), room: id, ...admission }),
   shape({ v: version, t: oneOf('send'), ...envelope }),
   shape({ v: version, t: oneOf('lock'), locked: flag }),
   shape({ v: version, t: oneOf('typing'), active: flag }),
   shape({ v: version, t: oneOf('leave') }),
 ]
 const server = [
-  shape({ v: version, t: oneOf('welcome'), self: id, kind, ...roster, through: num }),
+  shape({ v: version, t: oneOf('listed'), listing }),
+  shape({ v: version, t: oneOf('removed'), room: id }),
+  shape({ v: version, t: oneOf('synced') }),
+  shape({ v: version, t: oneOf('welcome'), self: id, room: id, ...details, ...roster, through: num }),
   shape({ v: version, t: oneOf('roster'), ...roster }),
   shape({ v: version, t: oneOf('message'), packet }),
-  shape({ v: version, t: oneOf('ready', 'ended') }),
+  shape({ v: version, t: oneOf('ready') }),
+  shape({ v: version, t: oneOf('ended'), reason: oneOf('creator', 'shutdown') }),
   shape({ v: version, t: oneOf('error'), reason }),
   shape({ v: version, t: oneOf('failed'), reason, id }),
 ]
