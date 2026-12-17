@@ -1,27 +1,78 @@
 # FlashChat
 
-FlashChat is a real-time directory of temporary, password-protected chat rooms. Anyone on the homepage can search room names and see seat counts and lock status. Each room holds 2–10 tabs including its creator. Messages are encrypted in the browser. Admitted members can read up to 100 recent messages. When the creator leaves or disconnects, the room ends for everyone.
+FlashChat lets small groups exchange encrypted text messages in temporary, password-protected rooms without creating accounts.
 
-The browser uses TypeScript, native CSS, Web Crypto and WebSockets. One Node process serves the Vite build, upgrades `/ws` and keeps rooms in RAM. There is no database or account system.
+## Demo
 
-- [Security design and pre-launch review](SECURITY.md)
-- [Acceptance results and measurements](TEST-REPORT.md)
-- [Original product requirements](prd.md) — the public directory, passwords, configurable seats and creator-controlled lifetime supersede the original invite-only flow.
+[Try FlashChat on Render](https://flashchat-8724.onrender.com/)
 
-## Run locally
+Open the demo in two tabs to try both sides of a conversation. **Room names are public.** Use a sample name and test messages.
 
-Use Node.js **26.15.0** with npm. The version is pinned in `.node-version`, `package.json` and `render.yaml`. From the repository root, run
+## Key features
+
+- Search live room listings by name and see occupancy, capacity and lock status as they change.
+- Create a room for 2–10 people, including the creator. Each joined tab takes one seat.
+- Join from the directory or an invite link. Both require a display name and the room password.
+- See who's typing, use the emoji picker and read up to 100 earlier messages when you join.
+- Lock or reopen a room as its creator. Two-person rooms lock automatically when full.
+- Confirm before leaving. A guest frees a seat. When the creator leaves or disconnects, the room ends for everyone.
+
+## Tech stack
+
+| Layer | Tools |
+| --- | --- |
+| Browser | TypeScript, HTML, CSS, WebSockets, Web Crypto, Lucide icons |
+| Server | Node.js, TypeScript, `node:http`, [`ws`](https://github.com/websockets/ws) |
+| Build and development | Vite, TypeScript compiler, tsx, npm |
+| Tests | Node.js test runner, Playwright with Chromium and Firefox |
+
+## Architecture
+
+One Node.js process [serves the web app](server/http.ts) and handles WebSocket connections at `/ws`. The [homepage](client/lobby.ts) filters public listings locally. When someone joins, the [room relay](server/rooms.ts) sends recent history before forwarding new messages in order.
+
+```mermaid
+flowchart TD
+    subgraph service["One Node.js process"]
+        memory["Rooms and encrypted history in RAM"]
+        memory <--> relay["WebSocket relay /ws"]
+    end
+    relay <-->|Encrypted messages| host["Creator's browser"]
+    relay -->|Public listings| lobby["Homepage"]
+    relay <-->|Encrypted messages| guest["Guest's browser"]
+```
+
+The [browser](client/crypto.ts) uses PBKDF2 and HKDF to derive a proof for joining and separate AES-256-GCM keys for messages. The server checks the proof and relays encrypted text. The password and message keys stay in the browser. Both sides validate events against the [shared protocol](shared/protocol.ts).
+
+## Setup
+
+### Run locally
+
+You need Git with access to this repository, [Node.js 26.15.0](.node-version) with npm, and a browser that supports Web Crypto and WebSockets. No database or API keys are required.
 
 ```sh
+git clone https://github.com/piyush00868/FlashChat.git
+cd FlashChat
 npm ci --include=dev
 npm run dev
 ```
 
-On Windows, stop an existing FlashChat development server with Ctrl+C **before reinstalling**. A live Vite process can lock the native esbuild and Rolldown files that `npm ci` needs to replace. Stopping the server ends any local rooms.
+Open [http://localhost:3000](http://localhost:3000). Vite uses the next port for live reload. Stop the server with Ctrl+C before reinstalling dependencies or reusing the port. If PowerShell blocks npm scripts, use `npm.cmd` and `npx.cmd`.
 
-Open [localhost:3000](http://localhost:3000). Development binds to IPv4 loopback and reserves the next port for Vite live reload. A server code change restarts the process and clears all rooms. Stop with Ctrl+C before starting a different listener on the same port.
+### Environment variables
 
-Use these commands to reproduce the checks and run the compiled build.
+Local development works without configuration. The server reads the process environment. [`.env.example`](.env.example) is a reference and is not loaded automatically.
+
+| Variable | When to set it |
+| --- | --- |
+| `PORT` | Defaults to `3000`. Render supplies the listening port. |
+| `NODE_ENV` | Leave unset or use `development` locally. Set to `production` when hosting. |
+| `RENDER_EXTERNAL_URL` | Render supplies the service's HTTPS origin. Its presence also enables production mode. |
+| `ALLOWED_ORIGINS` | Add custom domains as comma-separated HTTPS origins without paths or trailing slashes. Required in production if `RENDER_EXTERNAL_URL` is absent. |
+| `NODE_VERSION` | The Render Blueprint pins the runtime to `26.15.0`. |
+
+### Build and test
+
+Run these commands from the repository root. The browser tests, production smoke test and benchmark use the compiled build.
 
 ```sh
 npm run typecheck
@@ -31,69 +82,34 @@ npx playwright install chromium firefox
 npm run test:browser
 npm run test:production
 npm run bench
-npm start
 ```
 
-Use `npm.cmd` and `npx.cmd` on Windows if PowerShell blocks the script shims. Playwright downloads test browsers only on the development machine. Browser tests, production smoke tests and benchmarks expect the build to exist. They start their own listeners on ports 4037, 4079 and 4038 respectively. The benchmark intentionally paces room creation to respect the normal rate limit.
+Run `npm start` after building to serve the compiled app. It binds to `0.0.0.0`. Keep local tests on a trusted network. See the [test report](TEST-REPORT.md) for coverage and recorded results.
 
-`npm start` launches `dist/server/main.js` and binds to `0.0.0.0`. Use localhost for local testing. Without production environment variables the app permits loopback origins for local verification of the compiled assets. Keep this listener off public networks. For example, in PowerShell, use the following for a different local port.
+### Render configuration
 
-```powershell
-$env:PORT = '4100'
-npm.cmd start
-```
+The [Blueprint](render.yaml) defines one Node web service with automatic deploys off. Use the repository root, build with `npm ci --include=dev && npm run build`, start with `npm start` and set the health check path to `/healthz`. Production requires a trusted HTTPS proxy that preserves `Host` and sets `X-Forwarded-Proto` to `https`.
 
-The server reads the process environment. [The example](.env.example) lists the variables. Set them in the shell or hosting environment. Production activates with `NODE_ENV=production` or a Render external URL. It requires a trusted HTTPS proxy, the original Host header and an exact HTTPS origin. Do not run a public plain HTTP origin server. Health checks can access `/healthz` directly.
+## Usage example
 
-## Try two browsers
-
-1. Open the same site in two independent browser profiles. In the first, click **Create room**, enter your name, pick a public room name, choose a unique 8–128 character password and set the number of people to 4. Choose a strong passphrase and share it privately.
-2. Watch the room appear in the second browser without reloading. Search for part of the name and click **Join room**. Try a wrong password, then enter the correct password with a different display name. Both tabs should show 2/4.
-3. Exchange text and use the smiley beside the composer to insert an emoji at the cursor. Enter sends and Shift+Enter adds a line. A timestamp replacing “Sending…” confirms relay acceptance. It gives no read receipt.
-4. Use **Invite** to copy a room name or a direct link. The link identifies the room. A third tab must still supply the password to see recent history. Use the seat count to inspect participants or lock admission. A two-seat room locks when full. After a guest leaves, its creator must confirm unlocking to admit a replacement.
-5. Click **Leave** in the guest tab, then cancel and confirm the draft remains. Confirming guest departure frees the seat. On small screens, find **Leave room** in the three-dot menu.
-6. In the creator tab click **Leave** and confirm **End room**. All guests should return to the homepage, and the listing should disappear. The old link should fail even if someone reuses the room name.
-
-A creator refresh, closed tab or detected connection loss also ends the room. The confirmation protects the in-app Leave action. Guest connections retry briefly after interruptions, subject to admission checks. FlashChat never creates a replacement or automatically resends an uncertain message.
-
-## Deploy on Render
-
-Deployment is manual and belongs to the owner. Review [the security checklist](SECURITY.md) first. Keep exactly **one Node process on one Web Service instance**. Independent instances cannot share in-memory rooms. Leave autoscaling and cluster mode disabled. No additional storage, database, worker or static site is required.
-
-### Dashboard
-
-1. In Render, choose **New → Web Service**, authorize the private GitHub repository and choose its `main` branch. Use the repository root, the Node runtime and a region near your users.
-2. Set the build command to `npm ci --include=dev && npm run build` and the start command to `npm start`.
-3. Set `NODE_ENV` to `production` and `NODE_VERSION` to `26.15.0`. Let Render supply `PORT` and `RENDER_EXTERNAL_URL`. For custom domains, configure them in Render and add `ALLOWED_ORIGINS` with comma-separated HTTPS origins, including any non-default port, without paths or trailing slashes.
-4. Set Health Check Path to `/healthz`, Auto-Deploy to **Off** and manual scaling to one instance. Select a plan and review the cost before creating the service.
-
-### Blueprint
-
-Choose **New → Blueprint** in Render, connect this repository, select the desired branch and the root [render.yaml](render.yaml). Review its proposed resources and region before applying. It requests one Free web service, manual deployment and no additional resources. Use a unique service name if necessary. Add any custom origins as above. Review Blueprint sync settings separately before changing infrastructure.
-
-For later releases, use **Manual Deploy → Deploy a specific commit** and select the reviewed SHA. Warn users before restarts and releases. A replacement loses the old process's rooms even if the homepage stays available. During shutdown the service refuses admission, reports 503 while draining, sends a room-ended event where possible, closes sockets and releases room state.
-
-A [Free web service](https://render.com/docs/free) can spin down after 15 minutes without inbound traffic and may take about a minute to wake. Choose an always-on paid plan if predictable startup is important. Avoid artificial traffic. Measure cold starts separately from warm requests.
+1. In the first tab, select **Create room**. Enter **Asha**, name the room **Study group**, choose a unique password of 8–128 characters and set **Number of people** to **4**. Create the room and share the password privately.
+2. Send “Which chapter should we review?” before the guest joins.
+3. In the second tab, search for **study**, select **Join room** and enter **Sam** and the password. Sam should see Asha's message and both tabs should show **2/4**.
+4. Type a reply and press **Enter** to send it. Use **Shift+Enter** for a new line. Select **Leave** and then **Cancel** to stay in the room.
+5. In Asha's tab, select **Leave** and confirm **End room**. Both tabs return to the homepage and the listing disappears.
 
 ### Owner’s hosted smoke test
 
-- Request `https://<your-host>/healthz` and expect 200 with `ok`. Confirm HTTPS and a same-host `wss://<your-host>/ws` upgrade with status 101 in two browsers. Verify the proxy passes the correct scheme and Host.
-- Follow the two-browser walkthrough above using synthetic text. Test a late arrival and the expired room link. Check each custom origin separately.
-- Check first-load and reconnect latency in the target region. Verify shutdown and replacement with a disposable test room before inviting users. Avoid saving frames, chat screenshots or invites in reports.
+After a release, check that [`/healthz`](https://flashchat-8724.onrender.com/healthz) returns HTTP 200 with `ok`. Repeat the example in two browsers and verify that the secure WebSocket connection to `/ws` upgrades with HTTP 101.
 
-See Render's [Web Service guide](https://render.com/docs/web-services), [Blueprint reference](https://render.com/docs/blueprint-spec), [environment variables](https://render.com/docs/environment-variables) and [deployment guide](https://render.com/docs/deploys).
+## Design decisions and trade-offs
 
-## Code map
+- **In-memory rooms** avoid a database and limit each room's history to 100 encrypted messages. All rooms must share one process, and a restart or deployment clears them.
+- **Public discovery** lets guests find a room without an invite. Anyone can see the room name and seat count. The server also sees display names, typing activity and message timing.
+- **The creator controls when the room ends.** This makes it easy to close a session for everyone. Refreshing the creator's tab or losing its connection can also end the room without a confirmation.
 
-| Path | Responsibility |
-| --- | --- |
-| `shared/limits.ts` | Capacity, text, retry, heartbeat and abuse-control defaults |
-| `shared/protocol.ts` | Versioned event types inferred from runtime guards |
-| `client/crypto.ts`, `client/channel.ts` | Key derivation, authenticated messages and ordered socket state |
-| `client/lobby.ts`, `client/emoji.ts` | Live room search, create/join dialogs and the emoji picker |
-| `client/main.ts`, `ui.ts`, `transcript.ts` | Room controls, themes and incremental text rendering |
-| `server/http.ts`, `static.ts` | Upgrade policy, health, shutdown, headers and static assets |
-| `server/rooms.ts`, `limits.ts` | Atomic membership, history, delivery, typing and token buckets |
-| `tests/` | Protocol, lifecycle, browser, production and performance checks |
+## Limitations and next steps
 
-Geist Sans and selected Lucide icons are bundled locally. Their [license notices](client/public/THIRD-PARTY-NOTICES.txt) ship with the build.
+Chat is text-only, with a [limit of 2,000 Unicode code points](shared/limits.ts) per message. A shared password cannot verify someone's identity. A captured proof or encrypted message allows offline password guessing, so use a strong, unique passphrase.
+
+The encryption design has not had an independent audit. Next steps include an independent review, testing with real mobile keyboards and screen readers, and checking performance on the deployed service. See the [security checklist](SECURITY.md#before-inviting-the-public).
