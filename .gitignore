@@ -8,3 +8,7 @@ test-results/
 *.log
 *.tsbuildinfo
 .DS_Store
+
+# Local planning and test reports
+/prd.md
+/TEST-REPORT.md
