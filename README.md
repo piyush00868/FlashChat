@@ -17,6 +17,8 @@ npm ci --include=dev
 npm run dev
 ```
 
+On Windows, stop an existing FlashChat development server with Ctrl+C **before reinstalling**. A live Vite process can lock the native esbuild and Rolldown files that `npm ci` needs to replace. Stopping the server ends any local rooms.
+
 Open [localhost:3000](http://localhost:3000). Development binds to IPv4 loopback and reserves the next port for Vite live reload. A server code change restarts the process and clears all rooms. Stop with Ctrl+C before starting a different listener on the same port.
 
 Use these commands to reproduce the checks and run the compiled build.
