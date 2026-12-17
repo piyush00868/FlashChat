@@ -19,8 +19,8 @@ async function fixture(t: TestContext) {
   const origin = 'http://127.0.0.1:3210'
   const url = root.replace('http', 'ws') + '/ws'
   t.after(() => app.close())
-  async function connect() {
-    const ws = new WebSocket(url, { origin, headers: { host: '127.0.0.1:3210' } })
+  async function connect(autoPong = true) {
+    const ws = new WebSocket(url, { origin, autoPong, headers: { host: '127.0.0.1:3210' } })
     const queue: ServerEvent[] = []
     ws.on('message', (data) => {
       const event = fromServer(data.toString())
@@ -53,6 +53,21 @@ async function fixture(t: TestContext) {
   }
   return { ...app, root, connect, join, url, origin }
 }
+
+test(
+  'A05 missed ping removes the last socket after its response deadline',
+  { timeout: 35000 },
+  async (t) => {
+    const f = await fixture(t)
+    const c = await f.connect(false)
+    c.admit(await keysFor(randomId()), 'Solo', 'group')
+    await c.next('welcome')
+    await once(c.ws, 'ping')
+    assert.equal(f.relay.rooms.size, 1)
+    await once(c.ws, 'close')
+    assert.equal(f.relay.rooms.size, 0)
+  },
+)
 
 for (const kind of ['pair', 'group'] as const)
   test('A01–02 final ' + kind + ' seat is atomic and private', async (t) => {
