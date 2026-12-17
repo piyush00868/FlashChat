@@ -71,6 +71,17 @@ export class Channel {
           if (!current()) return
           switch (event.t) {
             case 'error':
+              // A previous connection can still occupy this name while the relay
+              // detects a network interruption. Let close schedule a bounded retry.
+              if (
+                !ready &&
+                this.live &&
+                event.reason === 'taken' &&
+                this.attempt < limits.retriesMs.length
+              ) {
+                ws.close()
+                return
+              }
               if (!ready) return this.stop(errors[event.reason])
               return this.view.error(errors[event.reason])
             case 'failed':
