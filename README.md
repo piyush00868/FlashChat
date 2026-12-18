@@ -2,22 +2,129 @@
 
 FlashChat lets small groups exchange encrypted text messages in temporary, password-protected rooms without creating accounts.
 
+## Table of Contents
+
+- [Features](#features)
+- [Demo](#demo)
+- [Prerequisites](#prerequisites)
+- [Installation and Setup](#installation-and-setup)
+- [Configuration](#configuration)
+- [Usage](#usage)
+- [Testing and Benchmarking](#testing-and-benchmarking)
+- [Deployment](#deployment)
+- [Tech Stack](#tech-stack)
+- [Architecture](#architecture)
+- [Project Structure](#project-structure)
+- [Design Trade-Offs and Limitations](#design-trade-offs-and-limitations)
+
+## Features
+
+- **Live Directory:** Search public room listings by name and view real-time changes to occupancy, capacity, and lock status.
+- **Flexible Room Capacity:** Create rooms for 2–10 participants (including the creator), where each opened browser tab occupies one seat.
+- **Easy Joining:** Join rooms via the directory listing or an invite link using a display name and room password.
+- **Rich Chat Experience:** View typing indicators, use the integrated emoji picker, and read up to 100 historical room messages upon joining.
+- **Access Control:** Lock or reopen rooms as the creator. Two-person rooms lock automatically when full.
+- **Room Lifecycle Management:** Confirm actions before leaving. Guest departures free seats; creator departures or disconnects immediately end the room for all participants.
+
 ## Demo
 
-[Try FlashChat](https://flashchat-8724.onrender.com/)
+Try the live app at [FlashChat](https://flashchat-8724.onrender.com/).
 
-Open the demo in two tabs to try both sides of a conversation. **Room names are public.** Use a sample name and test messages.
+To test both sides of a chat session, open the demo link in two separate browser tabs. Room names are public, so use sample room names and test messages.
 
-## Key features
+## Prerequisites
 
-- Search live room listings by name and see occupancy, capacity and lock status as they change.
-- Create a room for 2–10 people, including the creator. Each joined tab takes one seat.
-- Join from the directory or an invite link. Both require a display name and the room password.
-- See who's typing, use the emoji picker and read up to 100 earlier messages when you join.
-- Lock or reopen a room as its creator. Two-person rooms lock automatically when full.
-- Confirm before leaving. A guest frees a seat. When the creator leaves or disconnects, the room ends for everyone.
+- Git (with access to this repository)
+- [Node.js 26.15.0](.node-version) with npm
+- A web browser supporting Web Crypto and WebSockets
 
-## Tech stack
+No database or external API keys are required.
+
+## Installation and Setup
+
+1. Clone the repository and navigate to the project directory:
+   ```sh
+   git clone https://github.com/piyush00868/FlashChat.git
+   cd FlashChat
+   ```
+
+2. Install dependencies:
+   ```sh
+   npm ci --include=dev
+   ```
+
+3. Start the local development server:
+   ```sh
+   npm run dev
+   ```
+
+4. Open [http://localhost:3000](http://localhost:3000) in your browser. Vite uses the next available port for live reload.
+
+Press `Ctrl+C` to stop the server before reinstalling dependencies or reusing the port. If PowerShell on Windows blocks npm scripts, run commands using `npm.cmd` and `npx.cmd`.
+
+## Configuration
+
+Local development works without configuration. The server reads settings from the process environment. The [`.env.example`](.env.example) file provides reference environment variables and is not loaded automatically.
+
+| Variable | Description |
+| --- | --- |
+| `PORT` | Server listening port. Defaults to `3000`. Set automatically on Render. |
+| `NODE_ENV` | Environment mode. Unset or `development` locally; set to `production` for hosting. |
+| `RENDER_EXTERNAL_URL` | HTTPS origin supplied by Render. Enables production mode when present. |
+| `ALLOWED_ORIGINS` | Comma-separated HTTPS origins without paths or trailing slashes. Required in production if `RENDER_EXTERNAL_URL` is absent. |
+| `NODE_VERSION` | Runtime Node.js version. The Render Blueprint pins this to `26.15.0`. |
+
+## Usage
+
+### Step-by-Step Walkthrough
+
+1. **Create a room:** In the first tab, select **Create room**. Enter **Asha** as the display name, name the room **Study group**, set a unique password (8–128 characters), and set **Number of people** to **4**. Create the room and share the password privately.
+2. **Send an initial message:** Type and send "Which chapter should we review?" before the guest joins.
+3. **Join the room:** In the second tab, search for **study**, select **Join room**, and enter **Sam** as the display name alongside the room password. Sam receives Asha's message, and both tabs show room occupancy as **2/4**.
+4. **Interact:** Type a reply and press `Enter` to send. Press `Shift+Enter` to insert a line break. Selecting **Leave** and then **Cancel** keeps you in the room.
+5. **End the session:** In Asha's tab, select **Leave** and confirm **End room**. Both tabs return to the homepage and the room listing is removed.
+
+### Hosted Smoke Test
+
+After deploying a release:
+1. Verify that [`/healthz`](https://flashchat-8724.onrender.com/healthz) returns HTTP 200 with response body `ok`.
+2. Repeat the walkthrough across two browser instances and confirm that the secure WebSocket connection to `/ws` upgrades with HTTP 101.
+
+## Testing and Benchmarking
+
+Run standard type checking, unit tests, end-to-end tests, production smoke tests, and benchmarks from the repository root:
+
+```sh
+npm run typecheck
+npm test
+npm run build
+npx playwright install chromium firefox
+npm run test:browser
+npm run test:production
+npm run bench
+```
+
+The automated [test suite](tests/) covers encryption logic, room lifecycle behavior, browser UI interactions, and server shutdown routines.
+
+To serve the compiled application locally after building:
+
+```sh
+npm start
+```
+
+This binds the server to `0.0.0.0`. Execute local tests on a trusted network.
+
+## Deployment
+
+The repository includes a Render [Blueprint](render.yaml) defining a single Node.js web service with automatic deployments disabled.
+
+- **Build command:** `npm ci --include=dev && npm run build`
+- **Start command:** `npm start`
+- **Health check URL:** `/healthz`
+
+Production deployments require a trusted HTTPS reverse proxy that preserves the original `Host` header and sets `X-Forwarded-Proto` to `https`.
+
+## Tech Stack
 
 | Layer | Tools |
 | --- | --- |
@@ -28,7 +135,7 @@ Open the demo in two tabs to try both sides of a conversation. **Room names are 
 
 ## Architecture
 
-One Node.js process [serves the web app](server/http.ts) and handles WebSocket connections at `/ws`. The [homepage](client/lobby.ts) filters public listings locally. When someone joins, the [room relay](server/rooms.ts) sends recent history before forwarding new messages in order.
+A single Node.js process [serves the web app](server/http.ts) and handles WebSocket connections at `/ws`. The [homepage](client/lobby.ts) filters public room listings locally. When a client joins, the [room relay](server/rooms.ts) transmits recent message history before forwarding incoming encrypted messages in order.
 
 ```mermaid
 flowchart TD
@@ -41,11 +148,11 @@ flowchart TD
     relay <-->|Encrypted messages| guest["Guest's browser"]
 ```
 
-The [browser](client/crypto.ts) uses PBKDF2 and HKDF to derive a proof for joining and separate AES-256-GCM keys for messages. The server checks the proof and relays encrypted text. The password and message keys stay in the browser. Both sides validate events against the [shared protocol](shared/protocol.ts).
+The [browser](client/crypto.ts) uses PBKDF2 and HKDF to derive join verification proofs and generates separate AES-256-GCM keys for message payloads. The server validates join proofs and relays encrypted payloads. Passwords and encryption keys remain exclusively on client devices. Both client and server validate messages against the [shared protocol](shared/protocol.ts).
 
-### Project structure
+## Project Structure
 
-To trace a message, start with the send form in [`client/main.ts`](client/main.ts). [`client/channel.ts`](client/channel.ts) encrypts and sends the text. [`server/rooms.ts`](server/rooms.ts) assigns a sequence number and forwards the encrypted message to everyone in the room. Each browser decrypts it and displays it through [`client/transcript.ts`](client/transcript.ts).
+To trace message flow, inspect the send form in [`client/main.ts`](client/main.ts). Transmitted text is encrypted by [`client/channel.ts`](client/channel.ts). The server component [`server/rooms.ts`](server/rooms.ts) assigns a sequence number and relays the payload to room members. Receiving browsers decrypt and render the message using [`client/transcript.ts`](client/transcript.ts).
 
 ```text
 FlashChat/
@@ -86,73 +193,11 @@ FlashChat/
 └── SECURITY.md             Encryption limits and deployment checklist
 ```
 
-## Setup
+## Design Trade-Offs and Limitations
 
-### Run locally
-
-You need Git with access to this repository, [Node.js 26.15.0](.node-version) with npm, and a browser that supports Web Crypto and WebSockets. No database or API keys are required.
-
-```sh
-git clone https://github.com/piyush00868/FlashChat.git
-cd FlashChat
-npm ci --include=dev
-npm run dev
-```
-
-Open [http://localhost:3000](http://localhost:3000). Vite uses the next port for live reload. Stop the server with Ctrl+C before reinstalling dependencies or reusing the port. If PowerShell blocks npm scripts, use `npm.cmd` and `npx.cmd`.
-
-### Environment variables
-
-Local development works without configuration. The server reads the process environment. [`.env.example`](.env.example) is a reference and is not loaded automatically.
-
-| Variable | When to set it |
-| --- | --- |
-| `PORT` | Defaults to `3000`. Render supplies the listening port. |
-| `NODE_ENV` | Leave unset or use `development` locally. Set to `production` when hosting. |
-| `RENDER_EXTERNAL_URL` | Render supplies the service's HTTPS origin. Its presence also enables production mode. |
-| `ALLOWED_ORIGINS` | Add custom domains as comma-separated HTTPS origins without paths or trailing slashes. Required in production if `RENDER_EXTERNAL_URL` is absent. |
-| `NODE_VERSION` | The Render Blueprint pins the runtime to `26.15.0`. |
-
-### Build and test
-
-Run these commands from the repository root. The browser tests, production smoke test and benchmark use the compiled build.
-
-```sh
-npm run typecheck
-npm test
-npm run build
-npx playwright install chromium firefox
-npm run test:browser
-npm run test:production
-npm run bench
-```
-
-The [test suite](tests/) covers encryption, room behavior, browser interactions and server shutdown. Run `npm start` after building to serve the compiled app. It binds to `0.0.0.0`. Keep local tests on a trusted network.
-
-### Render configuration
-
-The [Blueprint](render.yaml) defines one Node web service with automatic deploys off. Use the repository root, build with `npm ci --include=dev && npm run build`, start with `npm start` and set the health check path to `/healthz`. Production requires a trusted HTTPS proxy that preserves `Host` and sets `X-Forwarded-Proto` to `https`.
-
-## Usage example
-
-1. In the first tab, select **Create room**. Enter **Asha**, name the room **Study group**, choose a unique password of 8–128 characters and set **Number of people** to **4**. Create the room and share the password privately.
-2. Send “Which chapter should we review?” before the guest joins.
-3. In the second tab, search for **study**, select **Join room** and enter **Sam** and the password. Sam should see Asha's message and both tabs should show **2/4**.
-4. Type a reply and press **Enter** to send it. Use **Shift+Enter** for a new line. Select **Leave** and then **Cancel** to stay in the room.
-5. In Asha's tab, select **Leave** and confirm **End room**. Both tabs return to the homepage and the listing disappears.
-
-### Owner’s hosted smoke test
-
-After a release, check that [`/healthz`](https://flashchat-8724.onrender.com/healthz) returns HTTP 200 with `ok`. Repeat the example in two browsers and verify that the secure WebSocket connection to `/ws` upgrades with HTTP 101.
-
-## Design decisions and trade-offs
-
-- **In-memory rooms** avoid a database and limit each room's history to 100 encrypted messages. All rooms must share one process, and a restart or deployment clears them.
-- **Public discovery** lets guests find a room without an invite. Anyone can see the room name and seat count. The server also sees display names, typing activity and message timing.
-- **The creator controls when the room ends.** This makes it easy to close a session for everyone. Refreshing the creator's tab or losing its connection can also end the room without a confirmation.
-
-## Limitations and next steps
-
-Chat is text-only, with a [limit of 2,000 Unicode code points](shared/limits.ts) per message. A shared password cannot verify someone's identity. A captured proof or encrypted message allows offline password guessing, so use a strong, unique passphrase.
-
-The encryption design has not had an independent audit. Next steps include an independent review, testing with real mobile keyboards and screen readers, and checking performance on the deployed service. See the [security checklist](SECURITY.md#before-inviting-the-public).
+- **In-Memory Storage:** Eliminates external database requirements but caps room history at 100 encrypted messages. Active room states reside in RAM within a single process and are cleared upon server restart or redeployment.
+- **Public Discovery:** Enables guests to locate rooms via public listings showing room names and active seat counts. The server can observe display names, typing indicators, and message timestamps.
+- **Creator Room Control:** The room creator controls session availability. Closing, refreshing, or losing connectivity on the creator's tab immediately ends the room session without a confirmation prompt.
+- **Message Constraints:** Chat functionality is text-only, enforced by a [limit of 2,000 Unicode code points](shared/limits.ts) per message.
+- **Security Considerations:** Shared passwords do not verify participant identity. Intercepted join proofs or encrypted messages are vulnerable to offline password-guessing attacks; strong, unique passphrases must be used.
+- **Audit Status & Future Roadmap:** The cryptographic implementation has not undergone an independent security audit. Planned improvements include third-party code review, extended mobile keyboard and screen-reader accessibility testing, and production performance optimization. Refer to the [security checklist](SECURITY.md#before-inviting-the-public) for details.
